@@ -1,0 +1,72 @@
+# KubeAgent AI
+
+**Por que o pod `checkout` não sobe?** Estou construindo um agente de diagnóstico para Kubernetes que consiga responder a essa pergunta, mostrar a evidência que sustenta sua conclusão e reconhecer quando faltam dados.
+
+Venho de TypeScript e NestJS e estou usando este projeto para estudar **Python, agentes de IA e a API funcional do LangGraph**. Quero entender o ciclo por dentro: como um modelo escolhe uma ferramenta, como o código decide se a chamada pode ser executada e como o resultado muda a próxima decisão.
+
+## O que já funciona
+
+A **Fase 1** roda localmente com duas fotografias fictícias do mesmo pod. Quem executa o exemplo escolhe a ferramenta. Um dispatcher em Python valida os argumentos, confere o alvo, registra cada tentativa e aplica um limite por investigação. Para experimentar, basta um ambiente Python com as dependências do projeto.
+
+| Mesma pergunta, dois incidentes | O que aparece no pod | Onde encontrar a evidência |
+|---|---|---|
+| [Cenário A](fixtures/incidents/a01) | O container aguarda em `ImagePullBackOff`. | `ler_eventos` encontra `manifest unknown` para a imagem solicitada. A consulta filtra pelo UID porque há um evento antigo de outro pod também chamado `checkout`. |
+| [Cenário B](fixtures/incidents/b02) | A fase do pod é `Running`, mas o container reinicia em `CrashLoopBackOff`. | `ler_logs(previous=True)` recupera a mensagem de inicialização que identifica a variável `APP_MODE` ausente. |
+
+## Percurso de estudo
+
+| Etapa | Pergunta que quero responder | Estado |
+|---|---|---|
+| Python e ferramentas | Como validar dados com Pydantic, trocar a fonte por meio de um `Protocol` e testar o middleware? | Implementada, com testes offline |
+| LLM e LangGraph | Como dar ao modelo três ferramentas e deixar que escolha a próxima consulta em um ciclo Python explícito? | Planejada |
+| Avaliação do agente | Como medir se o diagnóstico tem evidência e se o agente sabe quando parar? | Planejada |
+| Docker e Kubernetes | Como executar essa investigação em um Job, usando a API real com permissões de leitura no namespace do laboratório? | Planejada |
+
+O [planejamento técnico](docs/PLANEJAMENTO.md) detalha a arquitetura, os cenários e os critérios de aceite de cada fase.
+
+### Reproduzir no PowerShell
+
+Com [uv](https://docs.astral.sh/uv/getting-started/installation/) disponível no PATH (versão usada: 0.13.12):
+
+```powershell
+git clone https://github.com/danborghi/kubeagent-ai.git
+cd kubeagent-ai
+uv sync --locked
+uv run --locked pytest -q
+uv run --locked ruff check src tests
+uv run --locked ruff format --check src tests
+```
+
+O arquivo `.python-version` seleciona Python 3.14.10. A pasta `.venv` isola as dependências do projeto e `uv.lock` registra a resolução usada para reproduzir o ambiente. Os testes desta fase dispensam chave de LLM, Docker e cluster Kubernetes.
+
+### Fazer uma leitura
+
+Abra o interpretador com `.\.venv\Scripts\python.exe` e execute a partir da raiz:
+
+```python
+from pathlib import Path
+from kubeagent.middleware import ToolDispatcher
+from kubeagent.providers.mock import MockKubernetesProvider
+from kubeagent.schemas import PodInput
+
+alvo = PodInput(pod_name="checkout", namespace="kubeagent-lab")
+fonte = MockKubernetesProvider(Path("fixtures/incidents/b02"))
+investigacao = ToolDispatcher(fonte, alvo)
+resultado = investigacao.dispatch("ler_logs", alvo.model_dump() | {"previous": True})
+print(resultado.model_dump_json(indent=2))
+print(investigacao.records)
+```
+
+O último registro dessa execução anterior deve conter `Startup failed: required APP_MODE missing`. Para observar a outra falha, crie um novo dispatcher com o diretório `a01` e consulte `ler_eventos`. A mensagem `manifest unknown` pertence ao UID atual. Há um evento de outro pod com o mesmo nome para testar a associação correta.
+
+### Roteiro de leitura
+
+1. Em `src/kubeagent/schemas.py`, compare `PodInput` e `PodSnapshot`. O primeiro valida argumentos. O segundo representa a projeção tipada dos campos que usamos na fotografia do pod. Compare a phase do pod com o estado de cada container em `fixtures/incidents/b02/pod.json`.
+2. Em `src/kubeagent/providers/__init__.py`, leia `KubernetesProvider` como uma interface estrutural TypeScript. Um objeto satisfaz esse contrato ao oferecer os métodos esperados. O mock carrega projeções normalizadas de dados fictícios, filtra eventos por identidade e diferencia gravação vazia de gravação ausente. O caminho da fixture é escolhido por quem monta o laboratório.
+3. Em `src/kubeagent/tools.py`, observe a injeção por parâmetro. Cada ferramenta recebe um provider e argumentos tipados. A ferramenta não precisa descobrir de qual arquivo veio o dado.
+4. Em `src/kubeagent/middleware.py`, acompanhe uma chamada do catálogo até o provider. O dispatcher atua como um interceptor NestJS. Cada investigação tem seu próprio orçamento. Ele reserva a tentativa antes da execução e registra inclusive as recusas, sem copiar argumentos ou conteúdo dos logs para a auditoria.
+5. Em `tests/unit/test_read_tools.py`, encontre o teste da sexta proposta. O contador do objeto espião mede as leituras que chegaram ao provider. O trace registra também a proposta recusada. Esse teste verifica o efeito da política.
+
+### Exercício de compreensão
+
+Antes de executar, preveja os valores de `available` e `entries` de `ler_logs` para a execução atual do container nos casos `a01` e `b02`. Faça as duas leituras e explique por que listas vazias iguais podem representar observações diferentes. Depois experimente `previous=True` em `b02`. Qual trecho permite explicar o encerramento?

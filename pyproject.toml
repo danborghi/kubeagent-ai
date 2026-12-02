@@ -1,0 +1,19 @@
+[project]
+name = "kubeagent"
+version = "0.1.0"
+description = "Ferramentas de diagnóstico de pods com dados de laboratório"
+requires-python = ">=3.14.10,<3.15"
+dependencies = ["pydantic==2.14.4"]
+
+[build-system]
+requires = ["uv_build==0.13.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

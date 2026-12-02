@@ -1,0 +1,8 @@
+[
+  {"resource":{"kind":"Pod","name":"checkout","namespace":"kubeagent-lab","uid":"lab-001"},
+   "type":"Warning","reason":"Failed","message":"Failed to pull lab/checkout:v9: manifest unknown",
+   "last_seen":"2026-11-30T12:04:08Z","count":3},
+  {"resource":{"kind":"Pod","name":"checkout","namespace":"kubeagent-lab","uid":"old-001"},
+   "type":"Warning","reason":"Failed","message":"Old pod: registry authentication failed",
+   "last_seen":"2026-11-30T09:00:00Z","count":1}
+]

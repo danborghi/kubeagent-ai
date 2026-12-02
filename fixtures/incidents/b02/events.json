@@ -1,0 +1,3 @@
+[{"resource":{"kind":"Pod","name":"checkout","namespace":"kubeagent-lab","uid":"lab-002"},
+  "type":"Warning","reason":"BackOff","message":"Back-off restarting failed container app",
+  "last_seen":"2026-11-30T12:04:59Z","count":4}]
