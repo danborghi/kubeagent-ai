@@ -19,7 +19,7 @@ A **Fase 1** roda localmente com duas fotografias fictícias do mesmo pod. Quem 
 |---|---|---|
 | Python e ferramentas | Como validar dados com Pydantic, trocar a fonte por meio de um `Protocol` e testar o middleware? | Implementada, com testes offline |
 | Integração com LLM | Como expor as três ferramentas, correlacionar a resposta e validar citações? | Fase 2 com demonstração offline e adaptador Anthropic |
-| Ciclo com LangGraph | Como permitir novas consultas e governar as condições de parada em Python? | Fase 3 planejada |
+| Ciclo com LangGraph | Como permitir novas consultas e governar as condições de parada em Python? | Fase 3 com CLI e duas investigações simuladas |
 | Avaliação do agente | Como medir se o diagnóstico tem evidência e se o agente sabe quando parar? | Planejada |
 | Docker e Kubernetes | Como executar essa investigação em um Job, usando a API real com permissões de leitura no namespace do laboratório? | Planejada |
 
@@ -39,6 +39,22 @@ uv run --locked ruff format --check src tests
 ```
 
 O arquivo `.python-version` seleciona Python 3.14.10. A pasta `.venv` isola as dependências do projeto e `uv.lock` registra a resolução usada para reproduzir o ambiente. Os testes desta fase dispensam chave de LLM, Docker e cluster Kubernetes.
+
+### Fase 3 · Comparar duas investigações
+
+Na raiz, após sincronizar o ambiente, mantenha a pergunta idêntica e troque apenas a fonte de dados:
+
+```powershell
+$pergunta = 'Por que o pod checkout não sobe?'
+.\.venv\Scripts\python.exe -m kubeagent.cli $pergunta --cenario a01
+.\.venv\Scripts\python.exe -m kubeagent.cli $pergunta --cenario b02
+```
+
+Acrescente `--json` para ver os IDs de evidência, argumentos aceitos, UID do pod, horários, número de chamadas ao modelo e motivo de parada. A CLI usa o modelo didático por padrão. Ele simula decisões para esses dois incidentes a partir do histórico recebido. O teste offline verifica a orquestração. Para experimentar decisões de um LLM, use `--modelo anthropic` com a variável `ANTHROPIC_API_KEY` configurada e dados fictícios. Essa opção pode gerar cobrança.
+
+O [laço de investigação](src/kubeagent/agent/loop.py) usa `@entrypoint` para iniciar uma execução e `@task` para consultar o modelo e executar leituras pelo dispatcher. O laço recebe a proposta do modelo, devolve a observação em uma `ToolMessage` correlacionada e volta a perguntar. O caminho escolhido fica visível no relatório. A aplicação reserva a última chamada de modelo para a síntese, bloqueia novas leituras ao atingir o orçamento e preserva os dados coletados em caso de erro. O prazo é verificado entre operações síncronas. Uma chamada já iniciada pode terminar depois dele.
+
+**Exercício.** Nos dois relatórios JSON, localize `E1`. Qual dado sobre a execução anterior do container ajuda a entender a diferença entre as consultas seguintes? Depois confira se o trecho citado em `E2` sustenta o diagnóstico.
 
 ### Fase 2 · Executar uma rodada com modelo
 

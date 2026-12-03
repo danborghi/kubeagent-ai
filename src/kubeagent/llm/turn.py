@@ -90,6 +90,11 @@ def run_turn(
         messages.append(reply)
     messages.append(HumanMessage(content="Finalize esta rodada. Use apenas a evidência recebida."))
     summary = model.summarize(messages)
+    validate_summary(summary, evidence)
+    return TurnResult(summary, reply)
+
+
+def validate_summary(summary: Summary, evidence: dict[str, set[str]]) -> None:
     if summary.categoria != "evidencias_insuficientes" and not summary.achados:
         raise ValueError("Uma conclusão precisa de achados com evidência.")
     if summary.categoria == "evidencias_insuficientes" and not any(summary.lacunas):
@@ -97,4 +102,3 @@ def run_turn(
     for finding in summary.achados:
         if finding.trecho not in evidence.get(finding.evidencia, set()):
             raise ValueError("A citação não corresponde à evidência desta rodada.")
-    return TurnResult(summary, reply)

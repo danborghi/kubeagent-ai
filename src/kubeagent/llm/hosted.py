@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from anthropic import APIError
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
@@ -28,15 +29,22 @@ class AnthropicModel:
         self._summarize = chat.with_structured_output(Summary, method="json_schema")
 
     def extract_target(self, question: str) -> TargetProposal:
-        return self._extract.invoke(
-            [SystemMessage(content=TARGET_PROMPT), HumanMessage(content=question)]
+        return self._invoke(
+            self._extract, [SystemMessage(content=TARGET_PROMPT), HumanMessage(content=question)]
         )
 
     def decide(self, messages: Sequence[BaseMessage]) -> AIMessage:
-        return self._decide.invoke(list(messages))
+        return self._invoke(self._decide, messages)
 
     def summarize(self, messages: Sequence[BaseMessage]) -> Summary:
-        return self._summarize.invoke(list(messages))
+        return self._invoke(self._summarize, messages)
+
+    @staticmethod
+    def _invoke(operation, messages):
+        try:
+            return operation.invoke(list(messages))
+        except APIError as error:
+            raise RuntimeError("Falha na chamada ao provedor de modelo.") from error
 
 
 def hosted_model() -> AnthropicModel:
