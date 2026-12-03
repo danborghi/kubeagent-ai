@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
-from kubeagent.providers import ReadError
+from kubeagent.providers import Reader, ReadError
 from kubeagent.schemas import (
     Contract,
     Event,
@@ -43,16 +43,18 @@ class MockKubernetesProvider:
         if len(keys) != len(self._logs):
             raise ReadError("invalid_fixture", "Fontes de log duplicadas na fixture.")
 
-    def read_pod(self, request: PodInput) -> PodSnapshot:
-        if (request.pod_name, request.namespace) != (self._pod.name, self._pod.namespace):
+    def read_pod(self, request: PodInput, *, reader: Reader | None = None) -> PodSnapshot:
+        pod = reader.fetch(lambda timeout: self._pod) if reader else self._pod
+        if (request.pod_name, request.namespace) != (pod.name, pod.namespace):
             raise ReadError("not_found", "Pod não encontrado na fotografia consultada.")
-        return self._pod.model_copy(deep=True)
+        return pod.model_copy(deep=True)
 
-    def read_events(self, request: EventsInput) -> EventsView:
-        pod = self.read_pod(request)
+    def read_events(self, request: EventsInput, *, reader: Reader | None = None) -> EventsView:
+        pod = self.read_pod(request, reader=reader)
+        events = reader.fetch(lambda timeout: self._events) if reader else self._events
         items = [
             event
-            for event in self._events
+            for event in events
             if (
                 event.resource.kind,
                 event.resource.uid,
@@ -70,8 +72,8 @@ class MockKubernetesProvider:
             observed_at=pod.observed_at,
         )
 
-    def read_logs(self, request: LogsInput) -> LogsView:
-        pod = self.read_pod(request)
+    def read_logs(self, request: LogsInput, *, reader: Reader | None = None) -> LogsView:
+        pod = self.read_pod(request, reader=reader)
         names = [container.name for container in pod.containers + pod.init_containers]
         name = request.container
         if name is None:
@@ -80,10 +82,11 @@ class MockKubernetesProvider:
             name = names[0]
         if name not in names:
             raise ReadError("unknown_container", "Container não pertence ao pod.")
+        logs = reader.fetch(lambda timeout: self._logs) if reader else self._logs
         recording = next(
             (
                 log
-                for log in self._logs
+                for log in logs
                 if (log.pod_uid, log.container, log.previous) == (pod.uid, name, request.previous)
             ),
             None,

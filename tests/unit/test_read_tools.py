@@ -94,7 +94,8 @@ def test_sixth_proposal_never_reaches_provider_and_budget_is_per_investigation()
     with pytest.raises(ReadError) as exc:
         investigation.dispatch("consultar_pod", ARGS)
     assert exc.value.code == "tool_limit"
-    assert spy.read_pod.call_count == 5
+    assert spy.read_pod.call_count == 1
+    assert [r.cached for r in investigation.records[:5]] == [False, True, True, True, True]
     assert [r.number for r in investigation.records] == list(range(1, 7))
     assert investigation.records[-1].outcome == "tool_limit"
     another = ToolDispatcher(spy, TARGET)

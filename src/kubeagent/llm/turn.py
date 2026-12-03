@@ -11,6 +11,7 @@ from pydantic import Field
 from kubeagent.llm.prompts import SYSTEM_PROMPT
 from kubeagent.middleware import ToolDispatcher
 from kubeagent.providers import ReadError
+from kubeagent.sanitization import public_call, sanitize_text, sanitize_tree
 from kubeagent.schemas import Contract, Label, PodInput, PodName
 
 
@@ -60,7 +61,9 @@ def run_turn(
 ) -> TurnResult:
     messages: list[BaseMessage] = [
         SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=f"Alvo autorizado: {target.model_dump_json()}\nPergunta: {question}"),
+        HumanMessage(
+            content=f"Alvo autorizado: {target.model_dump_json()}\nPergunta: {sanitize_text(question)}"
+        ),
     ]
     proposal = model.decide(messages)
     if proposal.invalid_tool_calls or len(proposal.tool_calls) > 1:
@@ -72,9 +75,12 @@ def run_turn(
         call = proposal.tool_calls[0]
         if not call.get("id"):
             raise ValueError("Chamada sem identificador de correlação.")
-        messages.append(AIMessage(content="", tool_calls=[call]))
+        visible = public_call(call)
+        messages.append(AIMessage(content="", tool_calls=[visible]))
         try:
-            observation = dispatcher.dispatch(call["name"], call["args"]).model_dump(mode="json")
+            observation = dispatcher.dispatch(
+                call["name"], call["args"], call_id=visible["id"]
+            ).model_dump(mode="json")
         except ReadError as error:
             payload = {"erro": error.code}
             status = "error"
@@ -84,14 +90,14 @@ def run_turn(
             status = "success"
         reply = ToolMessage(
             content=json.dumps(payload, ensure_ascii=False),
-            tool_call_id=call["id"],
+            tool_call_id=visible["id"],
             status=status,
         )
         messages.append(reply)
     messages.append(HumanMessage(content="Finalize esta rodada. Use apenas a evidência recebida."))
     summary = model.summarize(messages)
     validate_summary(summary, evidence)
-    return TurnResult(summary, reply)
+    return TurnResult(Summary.model_validate(sanitize_tree(summary.model_dump())), reply)
 
 
 def validate_summary(summary: Summary, evidence: dict[str, set[str]]) -> None:

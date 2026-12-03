@@ -20,6 +20,7 @@ A **Fase 1** roda localmente com duas fotografias fictícias do mesmo pod. Quem 
 | Python e ferramentas | Como validar dados com Pydantic, trocar a fonte por meio de um `Protocol` e testar o middleware? | Implementada, com testes offline |
 | Integração com LLM | Como expor as três ferramentas, correlacionar a resposta e validar citações? | Fase 2 com demonstração offline e adaptador Anthropic |
 | Ciclo com LangGraph | Como permitir novas consultas e governar as condições de parada em Python? | Fase 3 com CLI e duas investigações simuladas |
+| Middleware e falhas | Como repetir uma leitura transitória, reutilizar dados e auditar cada tentativa? | Fase 4 com relógio e transporte simulados |
 | Avaliação do agente | Como medir se o diagnóstico tem evidência e se o agente sabe quando parar? | Planejada |
 | Docker e Kubernetes | Como executar essa investigação em um Job, usando a API real com permissões de leitura no namespace do laboratório? | Planejada |
 
@@ -39,6 +40,36 @@ uv run --locked ruff format --check src tests
 ```
 
 O arquivo `.python-version` seleciona Python 3.14.10. A pasta `.venv` isola as dependências do projeto e `uv.lock` registra a resolução usada para reproduzir o ambiente. Os testes desta fase dispensam chave de LLM, Docker e cluster Kubernetes.
+
+### Fase 4 · Ler o trace de uma investigação
+
+Na raiz do projeto, este comando mostra o diagnóstico no terminal e emite um registro JSON por chamada de ferramenta em stderr:
+
+```powershell
+.\.venv\Scripts\python.exe -m kubeagent.cli "Por que o pod checkout não sobe?" --cenario b02 --trace
+```
+
+Observe `source_reads`. Nesse cenário, `consultar_pod` faz uma leitura da fonte e `ler_logs` faz duas: a primeira confirma o pod e seleciona o container, a segunda obtém os logs. Os JSONs são carregados na preparação do laboratório. Esses contadores medem **operações de transporte simuladas** sobre a fotografia em memória. O provider real poderá usar a mesma função `reader.fetch` para cada requisição, incluindo páginas e verificações de identidade.
+
+O [middleware](src/kubeagent/middleware.py) reserva uma tentativa lógica, valida ferramenta, argumentos e alvo antes de procurar a observação no cache da investigação. Um pedido idêntico reutiliza o sucesso anterior e conserva o horário original. Erros não entram no cache. Esse reaproveitamento vale para a fotografia em investigação. Uma leitura nova que revele outro UID invalida o cache e encerra as consultas.
+
+Para reproduzir uma falha transitória e uma recusa, execute o teste de trace:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q "tests/unit/test_middleware_policy.py::test_retry_cache_and_denial_produce_distinct_traces[503]" --log-cli-level=INFO
+```
+
+| Pedido | Resultado no trace | Leituras da fonte | Retries |
+|---|---|---:|---:|
+| c1 · consulta inicial | `ok` após 503 e nova tentativa | 2 | 1 |
+| c2 · mesmos argumentos | `ok`, com `cached=true` | 0 | 0 |
+| c3 · outro namespace | `target_denied` | 0 | 0 |
+
+**Exercício.** Antes de executar, troque mentalmente o 503 por 403. Quantas vezes o transporte deveria ser chamado? Confira a resposta em `test_bounded_failures`. O relógio simulado avança dois segundos no teste de 503, sem espera real.
+
+A [política](src/kubeagent/config.py) permite até 12 leituras por investigação. Cada ferramenta pode repetir uma leitura uma vez em 429 ou 503, se o orçamento e o prazo comportarem o `Retry-After`. O transporte recebe o menor entre 10 s e o tempo restante. O middleware descarta respostas tardias. O cancelamento efetivo de uma operação bloqueante depende de o cliente de transporte aplicar o timeout recebido.
+
+O trace inclui IDs, duração, código de resultado e bytes da observação entregue. Logs e eventos passam por redação de padrões conhecidos antes do modelo e do relatório. Os limites são 8 KiB por observação serializada e 16 KiB de observações entregues durante a investigação, inclusive reenvios do cache. Os limites dizem respeito às observações, não à contagem de tokens das mensagens. Cortes aparecem em `truncation` ou `partial`. Credenciais sem rótulo ou em formatos desconhecidos podem escapar do filtro: use dados fictícios.
 
 ### Fase 3 · Comparar duas investigações
 

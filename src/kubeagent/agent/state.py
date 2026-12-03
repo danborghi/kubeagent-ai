@@ -5,8 +5,8 @@ from uuid import uuid4
 from langchain_core.messages import BaseMessage
 
 from kubeagent.llm.turn import Summary
-from kubeagent.middleware import CallRecord
 from kubeagent.schemas import PodInput
+from kubeagent.telemetry import CallRecord
 
 
 @dataclass
@@ -52,6 +52,8 @@ class InvestigationState:
             "status": "concluida" if self.stop_reason == "modelo_finalizou" else "interrompida",
             "motivo_parada": self.stop_reason,
             "chamadas_modelo": self.model_calls,
+            "leituras_fonte": sum(r.source_reads for r in records),
+            "bytes_observacoes": sum(r.output_bytes for r in records),
             "ferramentas": [asdict(record) for record in records],
             "evidencias": self.evidence,
             "diagnostico": summary.model_dump(),

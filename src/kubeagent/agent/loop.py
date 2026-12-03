@@ -9,10 +9,12 @@ from langgraph.func import entrypoint, task
 from langsmith import tracing_context
 
 from kubeagent.agent.state import InvestigationState
+from kubeagent.config import DEFAULT_READ_POLICY, ReadPolicy
 from kubeagent.llm.prompts import INVESTIGATION_PROMPT
 from kubeagent.llm.turn import InvestigationModel, Summary, text_values, validate_summary
 from kubeagent.middleware import ToolDispatcher
 from kubeagent.providers import KubernetesProvider, ReadError
+from kubeagent.sanitization import public_call, sanitize_text, sanitize_tree
 from kubeagent.schemas import PodInput
 
 
@@ -38,6 +40,7 @@ def investigate(
     max_tools: int = 5,
     max_model: int = 8,
     seconds: float = 75,
+    read_policy: ReadPolicy = DEFAULT_READ_POLICY,
 ) -> dict:
     if max_tools < 1 or max_model < 2 or seconds <= 0:
         raise ValueError("Orçamento inválido para a investigação.")
@@ -76,7 +79,14 @@ def investigate(
 
         target = PodInput(pod_name=candidate.pod_name, namespace=namespace)
         state.target = target
-        gate = ToolDispatcher(provider, target, max_calls=max_tools)
+        gate = ToolDispatcher(
+            provider,
+            target,
+            max_calls=max_tools,
+            policy=read_policy,
+            deadline=deadline,
+            clock=monotonic,
+        )
         state.investigation_id = gate.investigation_id
         state.messages = [
             SystemMessage(content=INVESTIGATION_PROMPT),
@@ -84,9 +94,13 @@ def investigate(
         ]
 
         @task
-        def read(name: str, arguments: dict) -> dict:
+        def read(name: str, arguments: dict, call_id: str) -> dict:
             try:
-                return {"observacao": gate.dispatch(name, arguments).model_dump(mode="json")}
+                return {
+                    "observacao": gate.dispatch(name, arguments, call_id=call_id).model_dump(
+                        mode="json"
+                    )
+                }
             except ReadError as error:
                 return {"erro": error.code}
 
@@ -122,22 +136,32 @@ def investigate(
                 state.stop_reason = "modelo_finalizou"
                 break
             seen_ids.update(ids)
-            state.messages.append(AIMessage(content="", tool_calls=proposal.tool_calls))
+            safe_calls = [public_call(call) for call in proposal.tool_calls]
+            state.messages.append(AIMessage(content="", tool_calls=safe_calls))
             progressed = False
-            for call in proposal.tool_calls:
+            for call, safe_call in zip(proposal.tool_calls, safe_calls, strict=True):
                 if monotonic() >= deadline:
                     state.stop_reason = "prazo"
                 if state.stop_reason != "em_curso":
+                    gate.close()
+                try:
+                    payload = read(call["name"], call["args"], safe_call["id"]).result()
+                except OSError, ValueError, RuntimeError:
+                    state.stop_reason = "falha_ferramenta"
                     payload = {"erro": state.stop_reason}
-                else:
-                    try:
-                        payload = read(call["name"], call["args"]).result()
-                    except OSError, ValueError, RuntimeError:
-                        state.stop_reason = "falha_ferramenta"
-                        payload = {"erro": state.stop_reason}
+                stops = {
+                    "identity_changed": "identidade_alterada",
+                    "read_limit": "limite_leituras",
+                    "context_limit": "limite_contexto",
+                    "deadline": "prazo",
+                }
+                if payload.get("erro") in stops:
+                    state.stop_reason = stops[payload["erro"]]
                 if "observacao" in payload:
                     try:
-                        ref, new = state.observe(call["name"], call["args"], payload["observacao"])
+                        ref, new = state.observe(
+                            call["name"], safe_call["args"], payload["observacao"]
+                        )
                         payload = {"id": ref, **payload}
                         progressed |= new
                     except ValueError:
@@ -146,7 +170,7 @@ def investigate(
                 state.messages.append(
                     ToolMessage(
                         content=json.dumps(payload, ensure_ascii=False),
-                        tool_call_id=call["id"],
+                        tool_call_id=safe_call["id"],
                         status="error" if "erro" in payload else "success",
                     )
                 )
@@ -175,7 +199,7 @@ def investigate(
                     synthesis,
                     {ref: set(text_values(item["dados"])) for ref, item in state.evidence.items()},
                 )
-                diagnostic = synthesis
+                diagnostic = Summary.model_validate(sanitize_tree(synthesis.model_dump()))
             except OSError, ValueError, RuntimeError:
                 if state.stop_reason == "modelo_finalizou":
                     state.stop_reason = "falha_sintese"
@@ -186,4 +210,4 @@ def investigate(
         return state.report(gate.records, diagnostic)
 
     with tracing_context(enabled=False):
-        return investigation.invoke(question)
+        return investigation.invoke(sanitize_text(question))

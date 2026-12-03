@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 from pathlib import Path
 
@@ -38,9 +39,19 @@ def main():
     parser.add_argument("--cenario", choices=["a01", "b02"], required=True)
     parser.add_argument("--modelo", choices=["simulado", "anthropic"], default="simulado")
     parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="Emitir metadados de cada chamada em JSON Lines no stderr.",
+    )
+    parser.add_argument(
         "--json", action="store_true", help="Imprimir o relatório com as evidências."
     )
     args = parser.parse_args()
+    if args.trace:
+        logger = logging.getLogger("kubeagent.tools")
+        logger.setLevel(logging.INFO)
+        logger.addHandler(logging.StreamHandler())
+        logger.propagate = False
     try:
         source = MockKubernetesProvider(Path("fixtures/incidents") / args.cenario)
     except ReadError as error:
