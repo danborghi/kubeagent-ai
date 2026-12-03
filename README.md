@@ -18,7 +18,8 @@ A **Fase 1** roda localmente com duas fotografias fictícias do mesmo pod. Quem 
 | Etapa | Pergunta que quero responder | Estado |
 |---|---|---|
 | Python e ferramentas | Como validar dados com Pydantic, trocar a fonte por meio de um `Protocol` e testar o middleware? | Implementada, com testes offline |
-| LLM e LangGraph | Como dar ao modelo três ferramentas e deixar que escolha a próxima consulta em um ciclo Python explícito? | Planejada |
+| Integração com LLM | Como expor as três ferramentas, correlacionar a resposta e validar citações? | Fase 2 com demonstração offline e adaptador Anthropic |
+| Ciclo com LangGraph | Como permitir novas consultas e governar as condições de parada em Python? | Fase 3 planejada |
 | Avaliação do agente | Como medir se o diagnóstico tem evidência e se o agente sabe quando parar? | Planejada |
 | Docker e Kubernetes | Como executar essa investigação em um Job, usando a API real com permissões de leitura no namespace do laboratório? | Planejada |
 
@@ -39,7 +40,23 @@ uv run --locked ruff format --check src tests
 
 O arquivo `.python-version` seleciona Python 3.14.10. A pasta `.venv` isola as dependências do projeto e `uv.lock` registra a resolução usada para reproduzir o ambiente. Os testes desta fase dispensam chave de LLM, Docker e cluster Kubernetes.
 
-### Fazer uma leitura
+### Fase 2 · Executar uma rodada com modelo
+
+Na raiz, com o ambiente sincronizado, execute no PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m kubeagent.llm.demo
+```
+
+O modelo simulado tem um roteiro fixo para a pergunta sobre os logs anteriores do pod `checkout`. Observe a ferramenta escolhida, o `tool_call_id` que liga a resposta à proposta e a referência `E1` usada na síntese. O log da fixture deve conter `Startup failed: required APP_MODE missing`.
+
+O [adaptador hospedado](src/kubeagent/llm/hosted.py) usa três chamadas ao mesmo modelo: extração do alvo com JSON Schema, decisão com o catálogo de ferramentas e síntese com JSON Schema. Mesmo quando o LLM propõe uma ferramenta, o dispatcher é quem confere o alvo e executa a leitura. O [teste de integração](tests/integration/test_llm_turn.py) inspeciona o corpo das três requisições com transporte HTTP simulado.
+
+Para experimentar a API Anthropic, configure `ANTHROPIC_API_KEY` no ambiente do processo e execute `.\.venv\Scripts\python.exe -m kubeagent.llm.demo --modelo anthropic`. Essa opção usa a fixture pública `b02` e pode gerar cobrança. O arquivo `.env.example` documenta o nome da variável. Para habilitar também o teste real, defina `KUBEAGENT_LIVE=1` no ambiente antes de rodar pytest.
+
+**Exercício.** No teste `test_plausible_schema_with_unsupported_citation_fails`, mantenha a referência `E1` e troque o trecho citado por `OOMKilled`. O JSON continua bem formado. Identifique qual verificação o rejeita. Depois considere uma descrição errada acompanhada de um trecho verdadeiro: a verificação literal ainda passa, e a interpretação exige avaliação semântica.
+
+### Fase 1 · Fazer uma leitura manual
 
 Abra o interpretador com `.\.venv\Scripts\python.exe` e execute a partir da raiz:
 

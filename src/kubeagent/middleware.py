@@ -7,8 +7,8 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from kubeagent.providers import KubernetesProvider, ReadError
-from kubeagent.schemas import EventsInput, EventsView, LogsInput, LogsView, PodInput, PodSnapshot
-from kubeagent.tools import consultar_pod, ler_eventos, ler_logs
+from kubeagent.schemas import EventsView, LogsView, PodInput, PodSnapshot
+from kubeagent.tools import TOOL_CATALOG
 
 type Observation = PodSnapshot | EventsView | LogsView
 
@@ -46,9 +46,7 @@ class ToolDispatcher:
             return execute
 
         self._catalog = {
-            "consultar_pod": bind(PodInput, consultar_pod),
-            "ler_eventos": bind(EventsInput, ler_eventos),
-            "ler_logs": bind(LogsInput, ler_logs),
+            handler.__name__: bind(schema, handler) for handler, schema, _ in TOOL_CATALOG
         }
 
     @property
