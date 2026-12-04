@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!.dockerignore
+!.python-version
+!pyproject.toml
+!uv.lock
+!src/kubeagent/*.py
+!src/kubeagent/agent/*.py
+!src/kubeagent/llm/*.py
+!src/kubeagent/providers/*.py
+!fixtures/incidents/a01/pod.json
+!fixtures/incidents/a01/events.json
+!fixtures/incidents/a01/logs.json
+!fixtures/incidents/b02/pod.json
+!fixtures/incidents/b02/events.json
+!fixtures/incidents/b02/logs.json

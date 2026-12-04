@@ -21,10 +21,11 @@ A **Fase 1** roda localmente com duas fotografias fictícias do mesmo pod. Quem 
 | Integração com LLM | Como expor as três ferramentas, correlacionar a resposta e validar citações? | Fase 2 com demonstração offline e adaptador Anthropic |
 | Ciclo com LangGraph | Como permitir novas consultas e governar as condições de parada em Python? | Fase 3 com CLI e duas investigações simuladas |
 | Middleware e falhas | Como repetir uma leitura transitória, reutilizar dados e auditar cada tentativa? | Fase 4 com relógio e transporte simulados |
-| Avaliação do agente | Como medir se o diagnóstico tem evidência e se o agente sabe quando parar? | Planejada |
-| Docker e Kubernetes | Como executar essa investigação em um Job, usando a API real com permissões de leitura no namespace do laboratório? | Planejada |
+| Avaliação do agente | Como medir se o diagnóstico tem evidência e se o agente sabe quando parar? | Fase 5 com 9 cenários, 16 variantes e linha de base offline |
+| Docker | A CLI chega ao mesmo diagnóstico em Linux, como usuário sem privilégios e sem rede? | Fase 6 com Dockerfile e teste de equivalência. Execução no Engine pendente |
+| Kubernetes | Como executar essa investigação em um Job, usando a API real com permissões de leitura no namespace do laboratório? | Planejada |
 
-O [planejamento técnico](docs/PLANEJAMENTO.md) detalha a arquitetura, os cenários e os critérios de aceite de cada fase.
+O [planejamento técnico](docs/PLANEJAMENTO.md) detalha a arquitetura, os cenários e os critérios de aceite de cada fase. Consulte o [guia de testes](docs/TESTING.md) e a [avaliação da Fase 5](docs/EVALUATION.md) para reproduzir as medições.
 
 ### Reproduzir no PowerShell
 
@@ -40,6 +41,17 @@ uv run --locked ruff format --check src tests
 ```
 
 O arquivo `.python-version` seleciona Python 3.14.10. A pasta `.venv` isola as dependências do projeto e `uv.lock` registra a resolução usada para reproduzir o ambiente. Os testes desta fase dispensam chave de LLM, Docker e cluster Kubernetes.
+
+### Fase 6 · Rodar o agente em Docker
+
+Na raiz do repositório, com o Docker Desktop em modo Linux, construa a imagem e investigue o cenário de reinicialização do container.
+
+```powershell
+docker build -t kubeagent-ai:fase6 .
+docker run --rm --network none --read-only --tmpfs /tmp kubeagent-ai:fase6 "Por que o pod checkout não sobe?" --cenario b02
+```
+
+Procure a mensagem `Startup failed: required APP_MODE missing` citada pelo agente. Troque `b02` por `a01` para observar a leitura dos eventos. O [guia de Docker](docs/DOCKER.md) mostra como medir a imagem e comparar as duas investigações com a CLI local.
 
 ### Fase 4 · Ler o trace de uma investigação
 
