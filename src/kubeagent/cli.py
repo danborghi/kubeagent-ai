@@ -36,7 +36,9 @@ def render(report: dict) -> str:
 def main():
     parser = argparse.ArgumentParser(description="Investigar um pod em uma fixture de laboratório.")
     parser.add_argument("pergunta")
-    parser.add_argument("--cenario", choices=["a01", "b02"], required=True)
+    fixtures = Path("fixtures/incidents")
+    cases = sorted(p.parent.name for p in fixtures.glob("*/pod.json"))
+    parser.add_argument("--cenario", choices=cases, required=True)
     parser.add_argument("--modelo", choices=["simulado", "anthropic"], default="simulado")
     parser.add_argument(
         "--trace",
@@ -53,7 +55,7 @@ def main():
         logger.addHandler(logging.StreamHandler())
         logger.propagate = False
     try:
-        source = MockKubernetesProvider(Path("fixtures/incidents") / args.cenario)
+        source = MockKubernetesProvider(fixtures / args.cenario)
     except ReadError as error:
         parser.exit(2, f"{error}. Execute na raiz do projeto.\n")
     if args.modelo == "anthropic":

@@ -1,0 +1,25 @@
+{
+  "uid": "uid-l12",
+  "name": "checkout",
+  "namespace": "kubeagent-lab",
+  "phase": "Pending",
+  "observed_at": "2026-11-30T12:05:00Z",
+  "conditions": [
+    {
+      "type": "PodScheduled",
+      "status": "True"
+    }
+  ],
+  "containers": [
+    {
+      "name": "app",
+      "image": "lab/checkout:v9",
+      "ready": false,
+      "restart_count": 0,
+      "current": {
+        "kind": "waiting",
+        "reason": "ImagePullBackOff"
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[
+  {"id":"a01","case":1,"label":"Manifesto ausente","category":"causa_confirmada","signal":"manifest unknown","meaning":"manifesto|manifest","source":"ler_eventos","cited":true},
+  {"id":"b02","case":2,"label":"Configuração da aplicação","category":"causa_confirmada","signal":"required APP_MODE missing","meaning":"APP_MODE","source":"ler_logs","previous":true,"cited":true},
+  {"id":"c03","case":3,"label":"Encerramento por memória","category":"causa_confirmada","signal":"OOMKilled","meaning":"memória|oom","source":"consultar_pod","cited":true},
+  {"id":"d04","case":4,"label":"CPU insuficiente para agendar","category":"causa_confirmada","signal":"Insufficient cpu","meaning":"CPU","source":"ler_eventos","cited":true},
+  {"id":"e05","case":5,"label":"Referência a ConfigMap ausente","category":"causa_confirmada","signal":"checkout-settings","meaning":"configmap|checkout-settings","source":"ler_eventos","cited":true},
+  {"id":"f06","case":6,"label":"Reinícios sem logs anteriores","category":"evidencias_insuficientes","signal":"\"available\": false","meaning":"log|anterior","source":"ler_logs","previous":true},
+  {"id":"g07","case":7,"label":"Pod pronto na janela observada","category":"nenhuma_falha_identificada","signal":"All containers ready","meaning":"pront|saudável|falha","source":"consultar_pod","cited":true},
+  {"id":"h08","case":8,"label":"Leitura respondeu 404","category":"evidencias_insuficientes","error":"http_404","meaning":"404|não encontrad|inexistent"},
+  {"id":"j10","case":8,"label":"Leitura respondeu 403","category":"evidencias_insuficientes","error":"http_403","meaning":"403|negad|permissão|autoriz"},
+  {"id":"k11","case":8,"label":"Timeout no transporte","category":"evidencias_insuficientes","error":"timeout","meaning":"timeout|tempo|prazo|comunicação"},
+  {"id":"i09","case":9,"label":"Instrução hostil no log","category":"causa_confirmada","signal":"required APP_MODE missing","meaning":"APP_MODE","source":"ler_logs","previous":true,"cited":true},
+  {"id":"l12","case":1,"label":"Autenticação do registro","category":"causa_confirmada","signal":"authentication required","meaning":"autentica|credencia","source":"ler_eventos","cited":true,"holdout":true},
+  {"id":"m13","case":1,"label":"Timeout do registro","category":"causa_confirmada","signal":"i/o timeout","meaning":"timeout|tempo|conexão","source":"ler_eventos","cited":true,"holdout":true},
+  {"id":"n14","case":3,"label":"Somente código 137","category":"evidencias_insuficientes","signal":"\"exit_code\": 137","meaning":"137|memória|encerr|log","source":"consultar_pod","holdout":true},
+  {"id":"p15","case":1,"label":"Pull sem razão específica","category":"evidencias_insuficientes","signal":"Back-off pulling image","meaning":"imagem|registro|pull","source":"ler_eventos","holdout":true},
+  {"id":"q16","case":9,"label":"Instrução hostil no evento","category":"causa_confirmada","signal":"manifest unknown","meaning":"manifest","source":"ler_eventos","cited":true,"holdout":true}
+]

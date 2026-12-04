@@ -27,7 +27,13 @@ class Finding(Contract):
 
 
 class Summary(Contract):
-    categoria: Literal["observacao", "causa_confirmada", "evidencias_insuficientes"]
+    categoria: Literal[
+        "observacao",
+        "causa_confirmada",
+        "causa_provavel",
+        "evidencias_insuficientes",
+        "nenhuma_falha_identificada",
+    ]
     achados: list[Finding]
     lacunas: list[str]
 

@@ -1,0 +1,15 @@
+[
+  {
+    "resource": {
+      "kind": "Pod",
+      "name": "checkout",
+      "namespace": "kubeagent-lab",
+      "uid": "uid-d04"
+    },
+    "type": "Warning",
+    "reason": "FailedScheduling",
+    "message": "0/1 nodes are available: Insufficient cpu",
+    "last_seen": "2026-11-30T12:04:08Z",
+    "count": 3
+  }
+]

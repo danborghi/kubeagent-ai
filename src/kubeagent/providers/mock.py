@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from pydantic import TypeAdapter, ValidationError
 
-from kubeagent.providers import Reader, ReadError
+from kubeagent.providers import HttpReadError, Reader, ReadError
 from kubeagent.schemas import (
     Contract,
     Event,
@@ -27,6 +28,10 @@ class RecordedLog(Contract):
     entries: list[LogEntry]
 
 
+class RecordedTransport(Contract):
+    pod: Literal["403", "404", "timeout"]
+
+
 def load_json[T](path: Path, adapter: TypeAdapter[T]) -> T:
     try:
         return adapter.validate_json(path.read_bytes(), strict=True)
@@ -39,12 +44,23 @@ class MockKubernetesProvider:
         self._pod = load_json(directory / "pod.json", TypeAdapter(PodSnapshot))
         self._events = load_json(directory / "events.json", TypeAdapter(list[Event]))
         self._logs = load_json(directory / "logs.json", TypeAdapter(list[RecordedLog]))
+        fault_path = directory / "transport.json"
+        self._transport = (
+            load_json(fault_path, TypeAdapter(RecordedTransport)) if fault_path.exists() else None
+        )
         keys = {(log.pod_uid, log.container, log.previous) for log in self._logs}
         if len(keys) != len(self._logs):
             raise ReadError("invalid_fixture", "Fontes de log duplicadas na fixture.")
 
     def read_pod(self, request: PodInput, *, reader: Reader | None = None) -> PodSnapshot:
-        pod = reader.fetch(lambda timeout: self._pod) if reader else self._pod
+        def get_pod(timeout):
+            if self._transport is not None:
+                if self._transport.pod == "timeout":
+                    raise ReadError("timeout", "Tempo da leitura simulada esgotado.")
+                raise HttpReadError(int(self._transport.pod))
+            return self._pod
+
+        pod = reader.fetch(get_pod) if reader else get_pod(None)
         if (request.pod_name, request.namespace) != (pod.name, pod.namespace):
             raise ReadError("not_found", "Pod não encontrado na fotografia consultada.")
         return pod.model_copy(deep=True)

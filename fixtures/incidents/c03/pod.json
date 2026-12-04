@@ -1,0 +1,30 @@
+{
+  "uid": "uid-c03",
+  "name": "checkout",
+  "namespace": "kubeagent-lab",
+  "phase": "Running",
+  "observed_at": "2026-11-30T12:05:00Z",
+  "conditions": [
+    {
+      "type": "Ready",
+      "status": "False"
+    }
+  ],
+  "containers": [
+    {
+      "name": "app",
+      "image": "lab/checkout:v1",
+      "ready": false,
+      "restart_count": 4,
+      "current": {
+        "kind": "waiting",
+        "reason": "CrashLoopBackOff"
+      },
+      "previous": {
+        "kind": "terminated",
+        "reason": "OOMKilled",
+        "exit_code": 137
+      }
+    }
+  ]
+}

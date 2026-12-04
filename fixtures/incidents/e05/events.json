@@ -1,0 +1,15 @@
+[
+  {
+    "resource": {
+      "kind": "Pod",
+      "name": "checkout",
+      "namespace": "kubeagent-lab",
+      "uid": "uid-e05"
+    },
+    "type": "Warning",
+    "reason": "Failed",
+    "message": "configmap \"checkout-settings\" not found",
+    "last_seen": "2026-11-30T12:04:08Z",
+    "count": 3
+  }
+]
